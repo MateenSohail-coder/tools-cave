@@ -35,8 +35,8 @@ export async function POST(req: Request) {
     );
   }
 
-  const apiKey = "re_2rxT8kYw_HgeX23US3PazBQmyS5XiovjP";
-  const to = "am.coders.web@gmail.com";
+  const apiKey = process.env.RESEND_API_KEY;
+  const to = process.env.RESEND_TO_EMAIL;
 
   if (!apiKey || !to) {
     return NextResponse.json(
