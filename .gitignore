@@ -28,6 +28,8 @@
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+dev-server.log
+/.open-next/
 .pnpm-debug.log*
 
 # env files (can opt-in for committing if needed)
