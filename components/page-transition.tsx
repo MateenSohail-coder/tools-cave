@@ -15,7 +15,6 @@ import {
   type ReactNode,
 } from "react";
 import gsap from "gsap";
-import { Logo } from "./layout/logo";
 import { LoadingOverlay } from "./layout/loader";
 
 type NavigateOptions = {
@@ -23,7 +22,12 @@ type NavigateOptions = {
 };
 
 type PageTransitionContextValue = {
-  navigate: (href: string, options?: NavigateOptions) => Promise<void>;
+  /**
+   * Starts a page transition. Returns `true` when the transition was started
+   * (the caller must then cancel the default anchor behavior), `false`
+   * otherwise (the caller should let the browser/next/link handle it).
+   */
+  navigate: (href: string, options?: NavigateOptions) => boolean;
   isTransitioning: boolean;
 };
 
@@ -39,14 +43,29 @@ export function usePageTransition() {
   return context;
 }
 
+// If the client-side navigation has not committed within this window, the
+// overlay is released and a full navigation is forced so the user always
+// reaches the target page (avoids the "stuck on the loader forever" state).
+const NAVIGATION_WATCHDOG_MS = 6000;
+
 export function PageTransition({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const overlayRef = useRef<HTMLDivElement>(null);
 
-  const isCoveredRef = useRef(false);
   const transitioningRef = useRef(false);
+  const coveredRef = useRef(false);
+  const navGenRef = useRef(0);
+  const prevPathnameRef = useRef(pathname);
+  const watchdogRef = useRef<number | null>(null);
   const [isTransitioning, setIsTransitioning] = useState(false);
+
+  const clearWatchdog = useCallback(() => {
+    if (watchdogRef.current !== null) {
+      window.clearTimeout(watchdogRef.current);
+      watchdogRef.current = null;
+    }
+  }, []);
 
   // Safely reset overlay clip-path state
   const resetOverlay = useCallback(() => {
@@ -54,28 +73,36 @@ export function PageTransition({ children }: { children: ReactNode }) {
     if (!overlay) return;
     gsap.killTweensOf(overlay);
 
-    // Initial state: Tiny circle in top-right corner (100% 0%)
+    // Initial state: Tiny circle in top-right corner (100% 0%), hidden
     gsap.set(overlay, {
       clipPath: "circle(0% at 100% 0%)",
       visibility: "hidden",
     });
 
+    clearWatchdog();
     transitioningRef.current = false;
-    isCoveredRef.current = false;
+    coveredRef.current = false;
     setIsTransitioning(false);
-  }, []);
+  }, [clearWatchdog]);
 
   useEffect(() => {
     resetOverlay();
-    return () => resetOverlay();
-  }, [resetOverlay]);
+    return () => clearWatchdog();
+  }, [resetOverlay, clearWatchdog]);
 
-  // REVEAL PHASE: Circle shrinks towards Bottom-Left (0% 100%)
+  // REVEAL PHASE: Circle shrinks towards Bottom-Left (0% 100%) once the
+  // navigation commits (pathname changes) or falls back to a full navigation.
   useEffect(() => {
-    if (!isCoveredRef.current) return;
+    const changed = prevPathnameRef.current !== pathname;
+    prevPathnameRef.current = pathname;
+
+    if (!changed || !coveredRef.current) return;
 
     const overlay = overlayRef.current;
     if (!overlay) return;
+
+    // Navigation committed: cancel the watchdog and uncover.
+    clearWatchdog();
 
     const reduceMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
@@ -86,39 +113,64 @@ export function PageTransition({ children }: { children: ReactNode }) {
       return;
     }
 
+    const gen = navGenRef.current;
     gsap.to(overlay, {
       clipPath: "circle(0% at 0% 100%)",
       duration: 0.6,
       ease: "power2.inOut",
       onComplete: () => {
-        resetOverlay();
+        if (gen === navGenRef.current) resetOverlay();
       },
     });
-  }, [pathname, resetOverlay]);
+  }, [pathname, resetOverlay, clearWatchdog]);
 
-  // COVER PHASE: Circle expands from Top-Right (100% 0%)
+  // COVER PHASE: Circle expands from Top-Right (100% 0%), then navigate.
   const navigate = useCallback(
-    async (href: string, options?: NavigateOptions) => {
+    (href: string, options?: NavigateOptions): boolean => {
       const overlay = overlayRef.current;
-      if (!overlay || transitioningRef.current) return;
+      if (!overlay) return false;
+
+      // A transition is already running: cancel it and retarget this
+      // navigation to the newest link (the generation counter guarantees a
+      // stale cover/onComplete can never push an outdated route).
+      const gen = ++navGenRef.current;
+
+      gsap.killTweensOf(overlay);
+      clearWatchdog();
+
+      transitioningRef.current = true;
+      coveredRef.current = false;
+      setIsTransitioning(true);
+
+      const finish = () => {
+        if (gen !== navGenRef.current) return;
+        coveredRef.current = true;
+
+        if (options?.replace) {
+          router.replace(href);
+        } else {
+          router.push(href);
+        }
+
+        // If the pathname has not changed after the watchdog window, force a
+        // full navigation so the user is never left stuck on the overlay.
+        watchdogRef.current = window.setTimeout(() => {
+          if (transitioningRef.current) {
+            window.location.assign(href);
+          }
+        }, NAVIGATION_WATCHDOG_MS);
+      };
 
       const reduceMotion = window.matchMedia(
         "(prefers-reduced-motion: reduce)",
       ).matches;
 
-      transitioningRef.current = true;
-      setIsTransitioning(true);
-
-      gsap.killTweensOf(overlay);
-
       if (reduceMotion) {
-        isCoveredRef.current = true;
-        if (options?.replace) router.replace(href);
-        else router.push(href);
-        return;
+        finish();
+        return true;
       }
 
-      const coverTL = gsap.timeline();
+      const coverTL = gsap.timeline({ onComplete: finish });
 
       // Start small circle at top-right
       coverTL.set(overlay, {
@@ -133,23 +185,9 @@ export function PageTransition({ children }: { children: ReactNode }) {
         ease: "power2.inOut",
       });
 
-      await coverTL;
-
-      isCoveredRef.current = true;
-
-      if (options?.replace) {
-        router.replace(href);
-      } else {
-        router.push(href);
-      }
-
-      setTimeout(() => {
-        if (isCoveredRef.current && transitioningRef.current) {
-          resetOverlay();
-        }
-      }, 3500);
+      return true;
     },
-    [router, resetOverlay],
+    [router, clearWatchdog],
   );
 
   const value = useMemo(
@@ -159,10 +197,12 @@ export function PageTransition({ children }: { children: ReactNode }) {
 
   return (
     <>
-      {/* Circle Clip-Path Overlay */}
+      {/* Circle Clip-Path Overlay. visibility:hidden is inline so the overlay
+          is never painted before hydration / before the cover animation. */}
       <div
         ref={overlayRef}
         aria-hidden
+        style={{ visibility: "hidden" }}
         className="pointer-events-none fixed inset-0 z-[100] h-screen w-screen bg-[#533afd] shadow-2xl flex items-center justify-center will-change-[clip-path]"
       >
         <LoadingOverlay isLoading={true} />
@@ -233,9 +273,12 @@ export function TransitionLink({
       return;
     }
 
-    // Trigger transition for "/" -> "/tool" or "/tool1" -> "/tool2"
-    event.preventDefault();
-    void navigate(href, { replace });
+    // Trigger transition for "/" -> "/tool" or "/tool1" -> "/tool2".
+    // Only cancel the default anchor behavior when a transition was actually
+    // started; otherwise the native next/link client navigation handles it,
+    // so a click can never be silently swallowed.
+    const started = navigate(href, { replace });
+    if (started) event.preventDefault();
   };
 
   return (

@@ -4,7 +4,6 @@ import { useRef, useState } from "react";
 import {
   AlertTriangle,
   Download,
-  InfoIcon,
   Pipette,
   RefreshCw,
 } from "lucide-react";

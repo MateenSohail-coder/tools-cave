@@ -32,6 +32,7 @@ export interface LogoProps extends React.HTMLAttributes<HTMLElement> {
    * @default "rgb(49,132,254)"
    */
   secondaryColor?: string;
+  showversion?: boolean;
 }
 
 export const Logo: React.FC<LogoProps> = ({
@@ -39,6 +40,7 @@ export const Logo: React.FC<LogoProps> = ({
   showName = false,
   siteName = "ToolsCave",
   className,
+  showversion = true,
   iconClassName,
   primaryColor = "rgb(79,59,254)",
   secondaryColor = "rgb(49,132,254)",
@@ -82,8 +84,13 @@ export const Logo: React.FC<LogoProps> = ({
 
       {/* Conditional Brand Name */}
       {showName && (
-        <span className="text-[17px] font-medium tracking-tight text-[#061b31]">
+        <span className="text-[18px] font-medium tracking-tight text-[#061b31]">
           {siteName}
+          {showversion && (
+            <p className="text-xs bg-[#4F3BFE] text-white w-fit px-2 rounded-sm">
+              Version 1.1
+            </p>
+          )}
         </span>
       )}
     </>

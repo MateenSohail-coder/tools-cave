@@ -7,7 +7,10 @@
 	"name": "tools-cave",
 	"main": ".open-next/worker.js",
 	"compatibility_date": "2026-08-12",
-	"compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+	"compatibility_flags": ["nodejs_compat"],
+	"vars": {
+		"NEXT_PRIVATE_MINIMAL_MODE": "1"
+	},
 	"assets": {
 		"binding": "ASSETS",
 		"directory": ".open-next/assets"

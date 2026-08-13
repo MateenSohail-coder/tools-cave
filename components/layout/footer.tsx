@@ -62,12 +62,12 @@ export function Footer() {
             >
               About
             </Link>
-            <Link
+            {/* <Link
               href="/contact"
               className="text-sm text-[#50617a] transition-colors hover:text-[#061b31]"
             >
               Contact
-            </Link>
+            </Link> */}
             <Link
               href="/request-tool"
               className="text-sm text-[#50617a] transition-colors hover:text-[#061b31]"

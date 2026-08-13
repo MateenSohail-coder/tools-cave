@@ -5,16 +5,12 @@ import {
   ArrowRight,
   Braces,
   Check,
-  Code2,
   Download,
   Grid2X2,
   Regex,
   Search,
-  Settings,
-  Sparkles,
   TextCursorInput,
   WandSparkles,
-  Wrench,
   Zap,
 } from "lucide-react";
 import { Logo } from "../layout/logo";

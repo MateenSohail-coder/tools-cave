@@ -82,7 +82,7 @@ export const LoadingOverlay: React.FC<LoadingOverlayProps> = ({
         ref={logoWrapperRef}
         className="bg-white py-2 px-6 rounded-full overflow-hidden shadow-lg flex items-center justify-center will-change-transform"
       >
-        <Logo showName iconClassName="size-15" />
+        <Logo showName showversion={false} iconClassName="size-15" />
       </div>
     </div>
   );
